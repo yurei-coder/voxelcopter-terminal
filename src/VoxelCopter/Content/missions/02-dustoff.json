@@ -1,0 +1,42 @@
+{
+  "id": "02-dustoff",
+  "name": "Dustoff",
+  "briefing": "Four hostages are scattered inland. Land beside them or hover and drop the winch. Bring every survivor back to the pad. A pair of turrets covers the valley.",
+  "reward": 280,
+  "world": {
+    "sizeX": 84,
+    "sizeY": 34,
+    "sizeZ": 84,
+    "seed": 23,
+    "seaLevel": 5,
+    "biome": "temperate",
+    "trees": true,
+    "treeDensity": 0.034,
+    "baseX": 12,
+    "baseZ": 70,
+    "buildings": [
+      { "x": 40, "z": 38, "w": 7, "d": 6, "h": 6, "kind": "house" },
+      { "x": 55, "z": 50, "w": 5, "d": 5, "h": 4, "kind": "bunker" }
+    ]
+  },
+  "playerStart": { "x": 12, "y": 0, "z": 70 },
+  "playerYaw": -1.2,
+  "objectives": [
+    { "type": "rescue", "count": 4, "label": "Rescue hostages" }
+  ],
+  "enemies": [
+    { "type": "turret", "x": 34, "z": 48, "tag": "aa" },
+    { "type": "turret", "x": 58, "z": 36, "tag": "aa" },
+    { "type": "tank", "x": 46, "z": 42, "tag": "armor" }
+  ],
+  "hostages": [
+    { "x": 28, "z": 40 },
+    { "x": 50, "z": 28 },
+    { "x": 62, "z": 52 },
+    { "x": 38, "z": 60 }
+  ],
+  "pickups": [
+    { "type": "armor", "x": 20, "z": 58 },
+    { "type": "fuel", "x": 44, "z": 66 }
+  ]
+}

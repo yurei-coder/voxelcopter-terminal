@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{32BAC2DD-0DEE-4805-972C-D61E44A3320C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VoxelCopter", "src\VoxelCopter\VoxelCopter.csproj", "{3418C621-E69C-4590-B6D6-C6C6C8504B9B}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{B9773085-31D1-4FB7-92F4-0237E483C3AD}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VoxelCopter.Tests", "tests\VoxelCopter.Tests\VoxelCopter.Tests.csproj", "{D5EB4530-D278-476D-AB9C-902D76455151}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{3418C621-E69C-4590-B6D6-C6C6C8504B9B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3418C621-E69C-4590-B6D6-C6C6C8504B9B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3418C621-E69C-4590-B6D6-C6C6C8504B9B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3418C621-E69C-4590-B6D6-C6C6C8504B9B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D5EB4530-D278-476D-AB9C-902D76455151}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D5EB4530-D278-476D-AB9C-902D76455151}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D5EB4530-D278-476D-AB9C-902D76455151}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D5EB4530-D278-476D-AB9C-902D76455151}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{3418C621-E69C-4590-B6D6-C6C6C8504B9B} = {32BAC2DD-0DEE-4805-972C-D61E44A3320C}
+		{D5EB4530-D278-476D-AB9C-902D76455151} = {B9773085-31D1-4FB7-92F4-0237E483C3AD}
+	EndGlobalSection
+EndGlobal

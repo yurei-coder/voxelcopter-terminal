@@ -1,0 +1,40 @@
+## .NET
+bin/
+obj/
+[Bb]uild/
+[Ll]og/
+[Ll]ogs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+project.lock.json
+project.fragment.lock.json
+artifacts/
+*.nupkg
+*.snupkg
+.vs/
+.idea/
+*.DotSettings.user
+
+## Test / coverage
+TestResults/
+coverage*.json
+coverage*.xml
+*.coverage
+*.coveragexml
+
+## OS
+.DS_Store
+Thumbs.db
+*~
+
+## Game local data
+saves/
+*.ppm
+*.png
+!docs/**
+
+## Tooling
+.dotnet/

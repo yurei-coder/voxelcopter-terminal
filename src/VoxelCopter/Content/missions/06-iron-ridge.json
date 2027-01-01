@@ -1,0 +1,47 @@
+{
+  "id": "06-iron-ridge",
+  "name": "Iron Ridge",
+  "briefing": "Combined arms assault on the ridge complex. Destroy the marked armor and AA net, then pull two hostages off the eastern shelf and bring them home.",
+  "reward": 420,
+  "world": {
+    "sizeX": 96,
+    "sizeY": 40,
+    "sizeZ": 96,
+    "seed": 79,
+    "seaLevel": 6,
+    "biome": "alpine",
+    "trees": true,
+    "treeDensity": 0.022,
+    "baseX": 12,
+    "baseZ": 12,
+    "buildings": [
+      { "x": 48, "z": 40, "w": 8, "d": 8, "h": 7, "kind": "bunker" },
+      { "x": 62, "z": 52, "w": 6, "d": 6, "h": 9, "kind": "tower" },
+      { "x": 36, "z": 58, "w": 7, "d": 5, "h": 5, "kind": "hangar" }
+    ]
+  },
+  "playerStart": { "x": 12, "y": 0, "z": 12 },
+  "playerYaw": 0.9,
+  "objectives": [
+    { "type": "destroy", "target": "armor", "count": 2, "label": "Destroy tanks" },
+    { "type": "destroy", "target": "aa", "count": 3, "label": "Destroy AA turrets" },
+    { "type": "rescue", "count": 2, "label": "Extract hostages" }
+  ],
+  "enemies": [
+    { "type": "tank", "x": 44, "z": 36, "tag": "armor" },
+    { "type": "tank", "x": 58, "z": 48, "tag": "armor" },
+    { "type": "turret", "x": 40, "z": 52, "tag": "aa" },
+    { "type": "turret", "x": 66, "z": 34, "tag": "aa" },
+    { "type": "turret", "x": 52, "z": 64, "tag": "aa" },
+    { "type": "chopper", "x": 70, "z": 60, "tag": "air" }
+  ],
+  "hostages": [
+    { "x": 72, "z": 44 },
+    { "x": 68, "z": 70 }
+  ],
+  "pickups": [
+    { "type": "fuel", "x": 28, "z": 24 },
+    { "type": "ammo", "x": 50, "z": 28 },
+    { "type": "armor", "x": 34, "z": 46 }
+  ]
+}

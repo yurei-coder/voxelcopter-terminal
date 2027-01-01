@@ -1,0 +1,35 @@
+{
+  "id": "01-shakedown",
+  "name": "Shakedown",
+  "briefing": "Coastal batteries have gone rogue. Lift from pad Kestrel, knock out three AA turrets, and return if you need fuel. Guns are enough; save rockets for later.",
+  "reward": 220,
+  "world": {
+    "sizeX": 80,
+    "sizeY": 32,
+    "sizeZ": 80,
+    "seed": 11,
+    "seaLevel": 6,
+    "biome": "coastal",
+    "trees": true,
+    "treeDensity": 0.028,
+    "baseX": 14,
+    "baseZ": 14,
+    "buildings": [
+      { "x": 36, "z": 22, "w": 6, "d": 6, "h": 5, "kind": "bunker" }
+    ]
+  },
+  "playerStart": { "x": 14, "y": 0, "z": 14 },
+  "playerYaw": 0.7,
+  "objectives": [
+    { "type": "destroy", "target": "aa", "count": 3, "label": "Destroy AA turrets" }
+  ],
+  "enemies": [
+    { "type": "turret", "x": 40, "z": 30, "tag": "aa" },
+    { "type": "turret", "x": 52, "z": 44, "tag": "aa" },
+    { "type": "turret", "x": 30, "z": 55, "tag": "aa" }
+  ],
+  "pickups": [
+    { "type": "fuel", "x": 22, "z": 28 },
+    { "type": "ammo", "x": 48, "z": 20 }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "id": "03-convoy",
+  "name": "Dust Road",
+  "briefing": "A three-truck convoy is crossing the desert highway. Keep the trucks alive until they reach the far marker. Tanks and a gunship will try to cut them off.",
+  "reward": 320,
+  "world": {
+    "sizeX": 96,
+    "sizeY": 32,
+    "sizeZ": 72,
+    "seed": 41,
+    "seaLevel": 4,
+    "biome": "desert",
+    "trees": false,
+    "treeDensity": 0.0,
+    "baseX": 10,
+    "baseZ": 36,
+    "buildings": [
+      { "x": 30, "z": 20, "w": 6, "d": 5, "h": 4, "kind": "bunker" },
+      { "x": 70, "z": 48, "w": 8, "d": 6, "h": 5, "kind": "hangar" }
+    ]
+  },
+  "playerStart": { "x": 10, "y": 0, "z": 36 },
+  "playerYaw": 1.57,
+  "objectives": [
+    { "type": "escort", "label": "Escort the convoy" }
+  ],
+  "convoy": {
+    "startX": 16,
+    "startZ": 36,
+    "endX": 86,
+    "endZ": 34,
+    "speed": 3.0,
+    "trucks": 3
+  },
+  "enemies": [
+    { "type": "tank", "x": 40, "z": 28, "tag": "armor" },
+    { "type": "tank", "x": 58, "z": 44, "tag": "armor" },
+    { "type": "turret", "x": 50, "z": 22, "tag": "aa" },
+    { "type": "chopper", "x": 64, "z": 50, "tag": "air" }
+  ],
+  "pickups": [
+    { "type": "ammo", "x": 24, "z": 30 },
+    { "type": "fuel", "x": 72, "z": 40 }
+  ]
+}

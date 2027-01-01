@@ -1,0 +1,38 @@
+{
+  "id": "05-holdfast",
+  "name": "Holdfast",
+  "briefing": "Enemy waves are inbound on pad Kestrel. Stay on station and keep the base alive for ninety seconds. Rearm on the pad between rushes if you can.",
+  "reward": 340,
+  "defendSeconds": 90,
+  "waves": 4,
+  "world": {
+    "sizeX": 80,
+    "sizeY": 32,
+    "sizeZ": 80,
+    "seed": 63,
+    "seaLevel": 5,
+    "biome": "urban",
+    "trees": true,
+    "treeDensity": 0.015,
+    "baseX": 40,
+    "baseZ": 40,
+    "buildings": [
+      { "x": 22, "z": 22, "w": 7, "d": 7, "h": 8, "kind": "tower" },
+      { "x": 54, "z": 24, "w": 8, "d": 6, "h": 6, "kind": "hangar" },
+      { "x": 24, "z": 54, "w": 6, "d": 8, "h": 7, "kind": "house" },
+      { "x": 52, "z": 52, "w": 7, "d": 7, "h": 5, "kind": "bunker" }
+    ]
+  },
+  "playerStart": { "x": 40, "y": 0, "z": 40 },
+  "playerYaw": 0,
+  "objectives": [
+    { "type": "defend", "label": "Defend the base" }
+  ],
+  "enemies": [
+    { "type": "turret", "x": 18, "z": 40, "tag": "aa" }
+  ],
+  "pickups": [
+    { "type": "ammo", "x": 46, "z": 40 },
+    { "type": "armor", "x": 34, "z": 40 }
+  ]
+}

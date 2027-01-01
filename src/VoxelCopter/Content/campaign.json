@@ -1,0 +1,50 @@
+{
+  "title": "VoxelCopter",
+  "startMission": "01-shakedown",
+  "nodes": [
+    { "id": "01-shakedown", "x": 4, "y": 5, "unlocks": ["02-dustoff", "04-overwatch"] },
+    { "id": "02-dustoff", "x": 4, "y": 11, "unlocks": ["03-convoy"] },
+    { "id": "04-overwatch", "x": 28, "y": 5, "unlocks": ["05-holdfast"] },
+    { "id": "03-convoy", "x": 28, "y": 11, "unlocks": ["06-iron-ridge"] },
+    { "id": "05-holdfast", "x": 52, "y": 5, "unlocks": ["06-iron-ridge"] },
+    { "id": "06-iron-ridge", "x": 52, "y": 11, "unlocks": ["07-last-light"] },
+    { "id": "07-last-light", "x": 28, "y": 17, "unlocks": [] }
+  ],
+  "upgrades": [
+    {
+      "id": "armor",
+      "name": "Composite Armor",
+      "description": "Raises maximum armor and survivability.",
+      "maxLevel": 3,
+      "costs": [180, 320, 520]
+    },
+    {
+      "id": "fuel",
+      "name": "Extended Tanks",
+      "description": "More fuel for long recon and escort legs.",
+      "maxLevel": 3,
+      "costs": [150, 280, 460]
+    },
+    {
+      "id": "guns",
+      "name": "Chain Gun Kit",
+      "description": "More gun ammo and higher damage per hit.",
+      "maxLevel": 3,
+      "costs": [200, 360, 540]
+    },
+    {
+      "id": "rockets",
+      "name": "Rocket Pods",
+      "description": "Extra rockets and heavier warheads.",
+      "maxLevel": 3,
+      "costs": [220, 400, 600]
+    },
+    {
+      "id": "engine",
+      "name": "Turbine Tune",
+      "description": "Higher cruise speed and yaw rate.",
+      "maxLevel": 3,
+      "costs": [210, 380, 580]
+    }
+  ]
+}

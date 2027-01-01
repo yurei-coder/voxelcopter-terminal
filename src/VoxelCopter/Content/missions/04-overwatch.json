@@ -1,0 +1,43 @@
+{
+  "id": "04-overwatch",
+  "name": "Overwatch",
+  "briefing": "Fly the recon circuit. Cyan beacons mark each zone. Pass through every beacon in order. Light AA is watching the ridges; you do not have to fight, but they will shoot.",
+  "reward": 260,
+  "world": {
+    "sizeX": 88,
+    "sizeY": 40,
+    "sizeZ": 88,
+    "seed": 57,
+    "seaLevel": 6,
+    "biome": "alpine",
+    "trees": true,
+    "treeDensity": 0.02,
+    "baseX": 16,
+    "baseZ": 16,
+    "buildings": [
+      { "x": 44, "z": 44, "w": 5, "d": 5, "h": 10, "kind": "tower" }
+    ]
+  },
+  "playerStart": { "x": 16, "y": 0, "z": 16 },
+  "playerYaw": 0.8,
+  "objectives": [
+    {
+      "type": "recon",
+      "label": "Scan recon zones",
+      "waypoints": [
+        { "x": 40, "z": 22, "radius": 7 },
+        { "x": 68, "z": 36, "radius": 7 },
+        { "x": 52, "z": 68, "radius": 7 },
+        { "x": 24, "z": 58, "radius": 7 }
+      ]
+    }
+  ],
+  "enemies": [
+    { "type": "turret", "x": 46, "z": 30, "tag": "aa" },
+    { "type": "turret", "x": 60, "z": 58, "tag": "aa" },
+    { "type": "chopper", "x": 70, "z": 20, "tag": "air" }
+  ],
+  "pickups": [
+    { "type": "fuel", "x": 36, "z": 50 }
+  ]
+}
