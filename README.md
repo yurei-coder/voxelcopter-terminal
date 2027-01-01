@@ -1,6 +1,8 @@
 # VoxelCopter
 
-VoxelCopter is an original helicopter action game that runs entirely in the terminal. The world is drawn with a Comanche-style **Voxel Space** heightfield renderer: columns of terrain are projected front-to-back with a per-column y-buffer, distance fog, and a horizon that pitches and rolls with the aircraft. The view is first-person from the cockpit. Frames use 24-bit colour and the half-block characters `▀` / `▄` / `█`, so each terminal cell shows two stacked pixels.
+VoxelCopter is an original helicopter action game that runs entirely in the terminal. The world is drawn with a Comanche-style **Voxel Space** heightfield: columns of terrain are projected front-to-back with a per-column y-buffer, bilinear height and colour sampling, distance fog, and a horizon that pitches and rolls with the aircraft. The view is first-person from the cockpit.
+
+The display path has three layers. A pixel canvas holds two square pixels per terminal cell. Those pixels are blitted with `▀`, using the foreground for the top pixel and the background for the bottom pixel, after the low colour bits are dropped. A screen buffer then diffs the new cells against the console and sends the changed cells in one write. The landscape itself is a large, smooth heightmap with baked sunlight and a five-colour biome palette.
 
 Fly mission rooms from a campaign map, spend credits on upgrades, and keep progress in a local save file. Missions live in JSON, so new rooms can be added without changing code.
 
@@ -81,7 +83,7 @@ Rebuild or `dotnet run` after adding files; content is copied next to the execut
 
 ```
 src/VoxelCopter/
-  Rendering/    Voxel Space heightfield, billboards, cockpit, terminal output
+  Rendering/    canvas, screen diff, Voxel Space heightfield, billboards, cockpit
   World/        heightmap terrain, noise, erosion, rivers
   Entities/     helicopter, enemies, projectiles
   Missions/     JSON definitions and runtime

@@ -47,6 +47,13 @@ public class TerrainTests
         float h1 = world.GroundHeightAt(20.4f, 20.2f);
         Assert.True(Math.Abs(h0 - h1) < 4f);
         Assert.True(world.MapW >= world.SizeX * 2);
+        float prev = world.GroundHeightAt(8f, 18f);
+        for (float x = 8.25f; x < 40f; x += 0.25f)
+        {
+            float h = world.GroundHeightAt(x, 18f);
+            Assert.True(Math.Abs(h - prev) < 2.5f);
+            prev = h;
+        }
     }
 
     [Fact]

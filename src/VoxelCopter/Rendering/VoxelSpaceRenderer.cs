@@ -4,24 +4,30 @@ using VoxelCopter.World;
 namespace VoxelCopter.Rendering;
 
 /// <summary>
-/// Comanche-style Voxel Space renderer: columns drawn front-to-back with a
-/// per-column y-buffer, perspective height projection, LOD step growth, fog,
-/// and horizon tilt for pitch/roll.
+/// Voxel Space renderer after the public s-macke/VoxelSpace structure:
+/// front-to-back columns, per-column y-buffer, perspective height projection,
+/// growing step, and horizon tilt. The view looks along the helicopter forward
+/// vector. Height and colour are sampled with bilinear filtering and mip LOD.
 /// </summary>
 public sealed class VoxelSpaceRenderer
 {
-    private static readonly Rgb SkyTop = new(78, 138, 206);
-    private static readonly Rgb SkyHorizon = new(186, 214, 232);
-    private static readonly Rgb Fog = new(176, 200, 220);
+    private static readonly Rgb SkyTop = new(86, 146, 210);
+    private static readonly Rgb SkyHorizon = new(196, 218, 232);
+    private static readonly Rgb Fog = new(188, 210, 226);
+    private static readonly Rgb Water = new(34, 88, 138);
 
     private int[] _yBuffer = Array.Empty<int>();
     private float[] _colDepth = Array.Empty<float>();
+    private Rgb[]? _sky;
+    private int _skyW, _skyH;
+    private float _skyHorizon, _skyRoll;
 
     public float[] ColumnDepth => _colDepth;
     public int[] YBuffer => _yBuffer;
 
     public void Render(HeightmapTerrain terrain, VoxelSpaceCamera cam, FrameBuffer fb, float time)
     {
+        _ = time;
         int w = fb.Width;
         int h = fb.Height;
         if (_yBuffer.Length != w)
@@ -40,62 +46,60 @@ public sealed class VoxelSpaceRenderer
 
         float sin = MathF.Sin(cam.Yaw);
         float cos = MathF.Cos(cam.Yaw);
-        float mapCamX = cam.X * terrain.MapScale;
-        float mapCamZ = cam.Z * terrain.MapScale;
-        float scale = cam.Scale * h / 90f;
-
-        float z = 1.2f;
-        float dz = 0.55f;
+        // Helicopter forward is (sin, cos); right is (cos, -sin).
+        float fwdX = sin;
+        float fwdZ = cos;
+        float rightX = cos;
+        float rightZ = -sin;
+        float scale = cam.Scale * h / 100f;
+        float z = 1f;
+        float dz = 0.22f;
         float far = cam.Far;
 
         while (z < far)
         {
-            // Left/right frustum edges in map space.
-            float half = z * 0.85f;
-            float leftX = mapCamX + (-cos * half - sin * z) * terrain.MapScale * 0.55f;
-            float leftZ = mapCamZ + (sin * half - cos * z) * terrain.MapScale * 0.55f;
-            float rightX = mapCamX + (cos * half - sin * z) * terrain.MapScale * 0.55f;
-            float rightZ = mapCamZ + (-sin * half - cos * z) * terrain.MapScale * 0.55f;
+            float leftX = cam.X + fwdX * z - rightX * z;
+            float leftZ = cam.Z + fwdZ * z - rightZ * z;
+            float rightWX = cam.X + fwdX * z + rightX * z;
+            float rightWZ = cam.Z + fwdZ * z + rightZ * z;
+            float invW = 1f / w;
+            float dx = (rightWX - leftX) * invW;
+            float dy = (rightWZ - leftZ) * invW;
+            float plx = leftX;
+            float ply = leftZ;
 
-            // The classic formulation uses camera-relative offsets:
-            // pleft  = (-cos*z - sin*z,  sin*z - cos*z) + camera
-            // I'll use a clearer yaw basis instead.
-            float fx = MathF.Sin(cam.Yaw);
-            float fz = MathF.Cos(cam.Yaw);
-            float rx = MathF.Cos(cam.Yaw);
-            float rz = -MathF.Sin(cam.Yaw);
-            float view = z * 0.92f;
-            leftX = (cam.X + fx * z - rx * view) * terrain.MapScale;
-            leftZ = (cam.Z + fz * z - rz * view) * terrain.MapScale;
-            rightX = (cam.X + fx * z + rx * view) * terrain.MapScale;
-            rightZ = (cam.Z + fz * z + rz * view) * terrain.MapScale;
-
-            float dx = (rightX - leftX) / w;
-            float dzm = (rightZ - leftZ) / w;
             float invZ = 1f / z;
-            float fogT = Math.Clamp((z - 18f) / (far - 18f), 0f, 1f);
-            fogT *= fogT;
+            // Fog toward the sky colour hides the far edge of the heightfield.
+            float fogT = Math.Clamp((z - far * 0.16f) / (far * 0.78f), 0f, 1f);
+            fogT = fogT * fogT * (3f - 2f * fogT);
+            fogT *= 0.86f;
+            int lod = z < 18f ? 0 : z < 40f ? 1 : z < 78f ? 2 : z < 130f ? 3 : 4;
 
-            float px = leftX;
-            float pz = leftZ;
             for (int i = 0; i < w; i++)
             {
                 if (_yBuffer[i] > 0)
                 {
-                    float height = terrain.SampleHeight(px, pz);
-                    var color = terrain.SampleColor(px, pz);
-                    if (height <= terrain.SeaLevel + 0.05f)
+                    float height;
+                    Rgb color;
+                    float sx = Math.Clamp(plx, 0.05f, terrain.SizeX - 0.05f);
+                    float sz = Math.Clamp(ply, 0.05f, terrain.SizeZ - 0.05f);
+                    float mapX = terrain.ToMapX(sx);
+                    float mapZ = terrain.ToMapZ(sz);
+                    height = terrain.SampleHeightLod(mapX, mapZ, lod);
+                    color = terrain.SampleColorLod(mapX, mapZ, lod);
+                    if (!terrain.InBounds(plx, ply))
+                        color = Rgb.Lerp(color, Fog, 0.55f);
+
+                    if (height <= terrain.SeaLevel + 0.85f)
                     {
-                        float wave = 0.06f * MathF.Sin(time * 2.1f + px * 0.15f + pz * 0.11f);
-                        color = color.Scale(0.94f + wave);
-                    }
-                    else
-                    {
-                        float shade = 0.78f + 0.22f * MathF.Sin(px * 0.07f + pz * 0.05f);
-                        color = color.Scale(shade);
+                        // Soft shoreline, then a flat calm sea. Distance haze is applied below.
+                        float shore = Math.Clamp((height - terrain.SeaLevel) / 0.85f, 0f, 1f);
+                        shore = shore * shore * (3f - 2f * shore);
+                        color = Rgb.Lerp(Water, color, shore);
+                        height = terrain.SeaLevel + (height - terrain.SeaLevel) * shore;
                     }
 
-                    color = Rgb.Lerp(color, Fog, fogT);
+                    color = Rgb.Lerp(color, SkyHorizon, fogT);
 
                     float horizon = cam.Horizon + (i - w * 0.5f) * cam.Roll;
                     int heightOnScreen = (int)((cam.Height - height) * invZ * scale + horizon);
@@ -107,12 +111,12 @@ public sealed class VoxelSpaceRenderer
                     }
                 }
 
-                px += dx;
-                pz += dzm;
+                plx += dx;
+                ply += dy;
             }
 
             z += dz;
-            dz += 0.018f + z * 0.0045f;
+            dz += 0.010f + z * 0.0016f;
         }
     }
 
@@ -129,29 +133,42 @@ public sealed class VoxelSpaceRenderer
         float dz = world.Z - cam.Z;
         depth = dx * fx + dz * fz;
         if (depth < 1.2f || depth > cam.Far) return false;
+
         float side = dx * rx + dz * rz;
-        float half = depth * 0.92f;
-        float nx = side / half;
+        float nx = side / depth;
         sx = (int)((nx * 0.5f + 0.5f) * fb.Width);
-        float scale = cam.Scale * fb.Height / 90f;
+        float scale = cam.Scale * fb.Height / 100f;
         float horizon = cam.Horizon + (sx - fb.Width * 0.5f) * cam.Roll;
         sy = (int)((cam.Height - world.Y) / depth * scale + horizon);
-        size = Math.Clamp(18f / depth, 0.15f, 8f);
+        size = Math.Clamp(14f / depth, 0.12f, 5f);
         return (uint)sx < (uint)fb.Width;
     }
 
-    private static void DrawSky(FrameBuffer fb, VoxelSpaceCamera cam)
+    private void DrawSky(FrameBuffer fb, VoxelSpaceCamera cam)
     {
         int w = fb.Width, h = fb.Height;
-        for (int y = 0; y < h; y++)
+        bool reuse = _sky != null && _skyW == w && _skyH == h
+            && MathF.Abs(_skyHorizon - cam.Horizon) < 0.35f
+            && MathF.Abs(_skyRoll - cam.Roll) < 0.002f;
+        if (!reuse)
         {
-            for (int x = 0; x < w; x++)
+            _sky = new Rgb[w * h];
+            _skyW = w;
+            _skyH = h;
+            _skyHorizon = cam.Horizon;
+            _skyRoll = cam.Roll;
+            for (int y = 0; y < h; y++)
             {
-                float horizon = cam.Horizon + (x - w * 0.5f) * cam.Roll;
-                float t = Math.Clamp((horizon - y) / Math.Max(8f, horizon), 0f, 1f);
-                fb[x, y] = Rgb.Lerp(SkyHorizon, SkyTop, t);
+                for (int x = 0; x < w; x++)
+                {
+                    float horizon = cam.Horizon + (x - w * 0.5f) * cam.Roll;
+                    float t = Math.Clamp((horizon - y) / Math.Max(8f, horizon), 0f, 1f);
+                    _sky[y * w + x] = Rgb.Lerp(SkyHorizon, SkyTop, t);
+                }
             }
         }
+
+        Array.Copy(_sky!, fb.Pixels, w * h);
     }
 
     private static void DrawVerticalLine(FrameBuffer fb, int x, int yTop, int yBottom, Rgb color)
@@ -173,18 +190,18 @@ public sealed class VoxelSpaceCamera
     public float Pitch;
     public float Roll;
     public float Horizon;
-    public float Scale = 58f;
-    public float Far = 160f;
+    public float Scale = 74f;
+    public float Far = 220f;
 
     public void FromHelicopter(Vec3 pos, float yaw, Vec3 velocity, float strafeHint, int screenHeight)
     {
         X = pos.X;
         Z = pos.Z;
-        Height = pos.Y + 2.1f;
+        Height = pos.Y + 16f;
         Yaw = yaw;
         float speed = velocity.LengthXZ;
-        Pitch = Math.Clamp(-velocity.Y * 0.035f - speed * 0.004f, -0.28f, 0.22f);
-        Roll = Math.Clamp(strafeHint * 0.045f, -0.18f, 0.18f);
-        Horizon = screenHeight * 0.46f + Pitch * screenHeight;
+        Pitch = Math.Clamp(-0.12f - velocity.Y * 0.012f - speed * 0.0012f, -0.28f, 0.04f);
+        Roll = Math.Clamp(strafeHint * 0.035f, -0.14f, 0.14f);
+        Horizon = screenHeight * 0.40f + Pitch * screenHeight;
     }
 }

@@ -24,7 +24,7 @@
     ]
   },
   "playerStart": { "x": 40, "y": 0, "z": 40 },
-  "playerYaw": 0,
+  "playerYaw": 2.2,
   "objectives": [
     { "type": "defend", "label": "Defend the base" }
   ],

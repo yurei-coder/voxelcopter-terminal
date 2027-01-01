@@ -12,15 +12,15 @@
     "biome": "temperate",
     "trees": true,
     "treeDensity": 0.034,
-    "baseX": 12,
-    "baseZ": 70,
+    "baseX": 20,
+    "baseZ": 50,
     "buildings": [
       { "x": 40, "z": 38, "w": 7, "d": 6, "h": 6, "kind": "house" },
       { "x": 55, "z": 50, "w": 5, "d": 5, "h": 4, "kind": "bunker" }
     ]
   },
-  "playerStart": { "x": 12, "y": 0, "z": 70 },
-  "playerYaw": -1.2,
+  "playerStart": { "x": 20, "y": 0, "z": 50 },
+  "playerYaw": 4.71,
   "objectives": [
     { "type": "rescue", "count": 4, "label": "Rescue hostages" }
   ],

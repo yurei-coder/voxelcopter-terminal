@@ -34,6 +34,14 @@ public readonly struct Rgb : IEquatable<Rgb>
             (byte)Math.Clamp((int)(B * s), 0, 255));
     }
 
+    /// <summary>Drop the low bits the eye cannot see, so unchanged cells stay equal in the diff.</summary>
+    public Rgb Quantize() => new((byte)(R & 0xF8), (byte)(G & 0xF8), (byte)(B & 0xF8));
+
+    public Rgb Add(Rgb other) => new(
+        (byte)Math.Min(255, R + other.R),
+        (byte)Math.Min(255, G + other.G),
+        (byte)Math.Min(255, B + other.B));
+
     public Rgb Mul(Rgb other) => new(
         (byte)(R * other.R / 255),
         (byte)(G * other.G / 255),

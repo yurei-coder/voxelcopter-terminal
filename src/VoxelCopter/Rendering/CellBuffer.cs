@@ -45,8 +45,8 @@ public sealed class CellBuffer
                 var bot = fb.Get(x, y * 2 + 1);
                 ref var cell = ref this[x, y];
                 cell.Glyph = '▀';
-                cell.Fg = top;
-                cell.Bg = bot;
+                cell.Fg = top.Quantize();
+                cell.Bg = bot.Quantize();
             }
         }
     }

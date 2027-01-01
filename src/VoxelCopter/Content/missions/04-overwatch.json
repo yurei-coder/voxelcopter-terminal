@@ -12,14 +12,14 @@
     "biome": "alpine",
     "trees": true,
     "treeDensity": 0.02,
-    "baseX": 16,
-    "baseZ": 16,
+    "baseX": 48,
+    "baseZ": 60,
     "buildings": [
       { "x": 44, "z": 44, "w": 5, "d": 5, "h": 10, "kind": "tower" }
     ]
   },
-  "playerStart": { "x": 16, "y": 0, "z": 16 },
-  "playerYaw": 0.8,
+  "playerStart": { "x": 48, "y": 0, "z": 60 },
+  "playerYaw": 1.20,
   "objectives": [
     {
       "type": "recon",
