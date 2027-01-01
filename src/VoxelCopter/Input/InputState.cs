@@ -10,6 +10,7 @@ public sealed class InputState
     public bool Pause, Confirm, Cancel;
     public bool MenuUp, MenuDown, MenuLeft, MenuRight;
     public bool Help, Restart;
+    public bool ToggleDebug;
     public char Typed;
 
     public void BeginFrame()
@@ -21,6 +22,7 @@ public sealed class InputState
         MenuUp = MenuDown = MenuLeft = MenuRight = false;
         Help = false;
         Restart = false;
+        ToggleDebug = false;
         Typed = '\0';
     }
 

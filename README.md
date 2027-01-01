@@ -1,18 +1,18 @@
 # VoxelCopter
 
-VoxelCopter is an original helicopter action game that runs entirely in the terminal. A true-colour voxel renderer draws terrain, buildings, trees, water, enemies, and your aircraft with the upper-half-block character (`▀`, U+2580), so each cell shows two stacked pixels.
+VoxelCopter is an original helicopter action game that runs entirely in the terminal. The world is drawn with a Comanche-style **Voxel Space** heightfield renderer: columns of terrain are projected front-to-back with a per-column y-buffer, distance fog, and a horizon that pitches and rolls with the aircraft. The view is first-person from the cockpit. Frames use 24-bit colour and the half-block characters `▀` / `▄` / `█`, so each terminal cell shows two stacked pixels.
 
 Fly mission rooms from a campaign map, spend credits on upgrades, and keep progress in a local save file. Missions live in JSON, so new rooms can be added without changing code.
 
 ## Requirements
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (the .NET 9 SDK can build and run it if the .NET 8 runtime is installed)
 - A terminal with 24-bit colour and UTF-8: Windows Terminal (primary), plus common Linux and macOS terminals
 
 ## Build and run
 
 ```bash
-dotnet run --project src/VoxelCopter
+dotnet run --project src/VoxelCopter -c Release
 ```
 
 From the repository root. Other useful commands:
@@ -20,32 +20,36 @@ From the repository root. Other useful commands:
 ```bash
 dotnet build VoxelCopter.sln -c Release
 dotnet test VoxelCopter.sln -c Release
-dotnet run --project src/VoxelCopter -- --self-test
-dotnet run --project src/VoxelCopter -- --screenshot shot.ppm --view play --mission 01-shakedown
+dotnet run --project src/VoxelCopter -c Release -- --self-test
+dotnet run --project src/VoxelCopter -c Release -- --screenshot shot.ppm --view play --mission 01-shakedown
 ```
 
-`--screenshot` writes a binary PPM of the internal framebuffer (useful on headless machines). Convert with ImageMagick: `convert shot.ppm shot.png`.
+`--screenshot` writes a binary PPM of the internal framebuffer. Convert with ImageMagick: `convert shot.ppm shot.png`.
 
 ## Controls
 
 | Action | Keys |
 | --- | --- |
-| Pitch forward / back | `W` `S` or Up / Down |
+| Lift off (when landed) | `W` or `R` |
+| Fly forward / back | `W` `S` or Up / Down |
 | Yaw | `A` `D` or Left / Right |
 | Strafe | `Q` `E` |
 | Collective (climb / descend) | `R` `F` or Page Up / Page Down |
 | Guns | Space |
 | Rockets | `X` or Tab |
 | Winch | `C` |
+| Input debug overlay | `I` or F3 |
 | Pause | `P` or Esc |
 | Help | `H` |
 | Menus | Arrows / WASD, Enter, Esc |
 | New campaign (title) | `N` |
 | Upgrades (map / debrief) | `U` |
 
-Land on the base pad to refuel, rearm, repair, and drop rescued hostages. Land beside crates or hostages, or hover with the winch down, to pick them up.
+On Windows, held keys are read with `GetAsyncKeyState`, so Windows Terminal does not depend on key-repeat. Linux and macOS use `Console.ReadKey` with a hold window that covers the OS repeat delay.
 
-Hold-to-fly uses key-repeat. If a terminal does not repeat a key, tap it to keep the control active.
+The mission HUD shows an input overlay (`IN[win32]` or `IN[console]`) listing the keys currently detected. If the helicopter does not move, check that overlay first.
+
+Land on the base pad to refuel, rearm, repair, and drop rescued hostages. Land beside crates or hostages, or hover with the winch down, to pick them up.
 
 ## Campaign
 
@@ -77,28 +81,26 @@ Rebuild or `dotnet run` after adding files; content is copied next to the execut
 
 ```
 src/VoxelCopter/
-  Rendering/    half-block framebuffer, raycaster, terminal output
-  World/        voxels, terrain generator, models
+  Rendering/    Voxel Space heightfield, billboards, cockpit, terminal output
+  World/        heightmap terrain, noise, erosion, rivers
   Entities/     helicopter, enemies, projectiles
   Missions/     JSON definitions and runtime
   Campaign/     map progress, saves, upgrades
   UI + Game/    screens, HUD, main loop
-  Input/        keyboard
+  Input/        Win32 held keys, console fallback, debug overlay
   Content/      campaign.json and missions
 tests/VoxelCopter.Tests/
 ```
 
 ## Screenshot (text stand-in)
 
-A live frame is a colour half-block image. Until a GIF is recorded from Windows Terminal, a captured PPM converted to a coarse text preview looks like this:
+A live frame is a colour half-block cockpit view. A coarse preview:
 
 ```
-        ░░▒▒▓▓ sky ▓▓▒▒░░
-     ▄▄████ ridge ████▄▄
-   ▄█ trees  ▄▄ pad ▄▄  █▄
-  █  ▄▄ heli ▀▀ rotor   █
- ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
- FUEL [######--]  ARM [########]
+  |  canopy          + reticle          |
+  |     rolling hills fade into haze    |
+  |  ALT 18  SPD 12  HDG 042            |
+  | [fuel] [armor]     radar     [col]  |
 ```
 
 Run the game in a colour terminal for the real view.

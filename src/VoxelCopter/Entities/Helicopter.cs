@@ -21,6 +21,7 @@ public sealed class Helicopter
     public float RocketCooldown;
     public float RotorAngle;
     public float Invuln;
+    public float Bank;
     public Loadout Loadout;
 
     public Helicopter(Loadout loadout)
@@ -35,6 +36,17 @@ public sealed class Helicopter
     public Vec3 Forward => new(MathF.Sin(Yaw), 0, MathF.Cos(Yaw));
     public Vec3 Right => new(MathF.Cos(Yaw), 0, -MathF.Sin(Yaw));
     public bool Alive => Armor > 0 && Fuel > 0;
+    public float Speed => Velocity.Length;
+    public float HeadingDegrees
+    {
+        get
+        {
+            float d = Yaw * 180f / MathF.PI;
+            d %= 360f;
+            if (d < 0) d += 360f;
+            return d;
+        }
+    }
 
     public void Resupply(float dt)
     {
@@ -44,7 +56,7 @@ public sealed class Helicopter
         if (Rockets < Loadout.MaxRockets && Fuel > 1) Rockets = Math.Min(Loadout.MaxRockets, Rockets + (dt > 0.4f ? 1 : 0));
     }
 
-    public void Tick(float dt, InputState input, VoxelWorld world, int baseX, int baseZ)
+    public void Tick(float dt, InputState input, HeightmapTerrain world, int baseX, int baseZ)
     {
         if (!Alive) return;
         GunCooldown = Math.Max(0, GunCooldown - dt);
@@ -52,14 +64,18 @@ public sealed class Helicopter
         Invuln = Math.Max(0, Invuln - dt);
         RotorAngle += dt * (Landed ? 8f : 28f);
 
-        if (input.CollectiveUp) Collective = Math.Min(1f, Collective + 0.7f * dt);
-        if (input.CollectiveDown) Collective = Math.Max(0f, Collective - 0.7f * dt);
+        if (input.CollectiveUp) Collective = Math.Min(1f, Collective + 0.85f * dt);
+        if (input.CollectiveDown) Collective = Math.Max(0f, Collective - 0.85f * dt);
         if (input.YawLeft) Yaw -= Loadout.YawRate * dt;
         if (input.YawRight) Yaw += Loadout.YawRate * dt;
         if (input.WinchToggle) WinchDown = !WinchDown;
 
-        float ground = world.GroundHeightAt(Position.X, Position.Z) + 1.05f;
-        float agl = Position.Y - ground;
+        float bankTarget = 0f;
+        if (input.StrafeLeft || input.YawLeft) bankTarget -= 1f;
+        if (input.StrafeRight || input.YawRight) bankTarget += 1f;
+        Bank += (bankTarget - Bank) * Math.Min(1f, 6f * dt);
+
+        float ground = world.GroundHeightAt(Position.X, Position.Z) + 1.15f;
 
         if (Landed)
         {
@@ -67,7 +83,10 @@ public sealed class Helicopter
             Position = Position.WithY(ground);
             bool onPad = Math.Abs(Position.X - baseX) <= 5 && Math.Abs(Position.Z - baseZ) <= 5;
             if (onPad) Resupply(dt);
-            if (input.CollectiveUp && Collective > 0.58f)
+            // Lift with collective, or by pushing forward so WASD starts a sortie.
+            if ((input.CollectiveUp || input.Forward) && Collective < 0.7f)
+                Collective = Math.Min(1f, Collective + 0.9f * dt);
+            if ((input.CollectiveUp || input.Forward) && Collective > 0.58f)
                 Landed = false;
             Fuel = Math.Max(0, Fuel - 1.2f * dt);
             return;
@@ -96,13 +115,14 @@ public sealed class Helicopter
         Velocity = new Vec3(Velocity.X, Math.Clamp(Velocity.Y, -14f, 12f), Velocity.Z);
 
         Position += Velocity * dt;
+        float ceiling = Math.Max(world.MaxHeight + 28f, 48f);
         Position = new Vec3(
             Math.Clamp(Position.X, 2, world.SizeX - 3),
-            Math.Clamp(Position.Y, 1.2f, world.SizeY - 3),
+            Math.Clamp(Position.Y, 1.2f, ceiling),
             Math.Clamp(Position.Z, 2, world.SizeZ - 3));
 
-        ground = world.GroundHeightAt(Position.X, Position.Z) + 1.05f;
-        agl = Position.Y - ground;
+        ground = world.GroundHeightAt(Position.X, Position.Z) + 1.15f;
+        float agl = Position.Y - ground;
         if (agl <= 0.15f)
         {
             float impact = MathF.Abs(Velocity.Y) + Velocity.LengthXZ * 0.35f;
@@ -123,9 +143,7 @@ public sealed class Helicopter
         float burn = 2.4f + Collective * 3.2f + Velocity.Length * 0.04f;
         Fuel = Math.Max(0, Fuel - burn * dt);
         if (Fuel <= 0)
-        {
             Collective = 0.2f;
-        }
     }
 
     public void ApplyDamage(float amount)

@@ -2,35 +2,44 @@ namespace VoxelCopter.Input;
 
 public static class Keyboard
 {
-    public static void Poll(InputState state, HoldTracker holds, float now)
+    public static IKeyboardBackend CreateBackend()
     {
-        state.BeginFrame();
-        state.ClearHeld();
-        while (Console.KeyAvailable)
-        {
-            var key = Console.ReadKey(intercept: true);
-            holds.Note(key.Key, now);
-            ApplyEdge(state, key);
-        }
-        holds.ApplyHeld(state, now);
+        if (OperatingSystem.IsWindows())
+            return new WindowsKeyboard();
+        return new ConsoleKeyboard();
     }
 
-    public static void ApplyEdge(InputState state, ConsoleKeyInfo key)
+    public static void Poll(InputState state, IKeyboardBackend backend)
     {
-        var k = key.Key;
-        char c = char.ToLowerInvariant(key.KeyChar);
+        backend.BeginFrame();
+        state.BeginFrame();
+        state.ClearHeld();
 
-        if (k == ConsoleKey.Escape) { state.Pause = true; state.Cancel = true; }
-        if (k == ConsoleKey.Enter) state.Confirm = true;
-        if (c == 'c') state.WinchToggle = true;
-        if (c == 'h') state.Help = true;
-        if (c == 'p') state.Pause = true;
-        if (k == ConsoleKey.UpArrow || c == 'w') state.MenuUp = true;
-        if (k == ConsoleKey.DownArrow || c == 's') state.MenuDown = true;
-        if (k == ConsoleKey.LeftArrow || c == 'a') state.MenuLeft = true;
-        if (k == ConsoleKey.RightArrow || c == 'd') state.MenuRight = true;
-        if (c >= '1' && c <= '9') state.Typed = c;
-        if (c == 'u') state.Typed = 'u';
-        if (c == 'n') state.Typed = 'n';
+        state.Forward = backend.IsDown(GameKey.W) || backend.IsDown(GameKey.Up);
+        state.Back = backend.IsDown(GameKey.S) || backend.IsDown(GameKey.Down);
+        state.YawLeft = backend.IsDown(GameKey.A) || backend.IsDown(GameKey.Left);
+        state.YawRight = backend.IsDown(GameKey.D) || backend.IsDown(GameKey.Right);
+        state.StrafeLeft = backend.IsDown(GameKey.Q);
+        state.StrafeRight = backend.IsDown(GameKey.E);
+        state.CollectiveUp = backend.IsDown(GameKey.R) || backend.IsDown(GameKey.PageUp);
+        state.CollectiveDown = backend.IsDown(GameKey.F) || backend.IsDown(GameKey.PageDown);
+        state.FireGun = backend.IsDown(GameKey.Space);
+        state.FireRocket = backend.IsDown(GameKey.X) || backend.IsDown(GameKey.Tab);
+
+        if (backend.WasPressed(GameKey.C)) state.WinchToggle = true;
+        if (backend.WasPressed(GameKey.H)) state.Help = true;
+        if (backend.WasPressed(GameKey.P) || backend.WasPressed(GameKey.Escape))
+        {
+            state.Pause = true;
+            state.Cancel = true;
+        }
+        if (backend.WasPressed(GameKey.Enter)) state.Confirm = true;
+        if (backend.WasPressed(GameKey.Up) || backend.WasPressed(GameKey.W)) state.MenuUp = true;
+        if (backend.WasPressed(GameKey.Down) || backend.WasPressed(GameKey.S)) state.MenuDown = true;
+        if (backend.WasPressed(GameKey.Left) || backend.WasPressed(GameKey.A)) state.MenuLeft = true;
+        if (backend.WasPressed(GameKey.Right) || backend.WasPressed(GameKey.D)) state.MenuRight = true;
+        if (backend.WasPressed(GameKey.U)) state.Typed = 'u';
+        if (backend.WasPressed(GameKey.N)) state.Typed = 'n';
+        if (backend.WasPressed(GameKey.I) || backend.WasPressed(GameKey.F3)) state.ToggleDebug = true;
     }
 }

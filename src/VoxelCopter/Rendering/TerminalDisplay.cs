@@ -135,6 +135,14 @@ public sealed class TerminalDisplay : IDisposable
             if (!GetConsoleMode(handle, out uint mode)) return;
             mode |= 0x0004; // ENABLE_VIRTUAL_TERMINAL_PROCESSING
             SetConsoleMode(handle, mode);
+
+            var hin = GetStdHandle(-10);
+            if (GetConsoleMode(hin, out uint inMode))
+            {
+                inMode |= 0x0200; // ENABLE_VIRTUAL_TERMINAL_INPUT
+                inMode &= ~0x0040u; // leave line input off if already raw; keep existing flags otherwise
+                SetConsoleMode(hin, inMode);
+            }
         }
         catch
         {

@@ -15,8 +15,7 @@ public enum MissionOutcome
 public sealed class MissionRuntime
 {
     public MissionDef Def { get; }
-    public VoxelWorld StaticWorld { get; }
-    public VoxelWorld RenderWorld { get; }
+    public HeightmapTerrain StaticWorld { get; }
     public Helicopter Player { get; }
     public List<Enemy> Enemies { get; } = new();
     public List<Projectile> Projectiles { get; } = new();
@@ -50,7 +49,6 @@ public sealed class MissionRuntime
         _loadout = loadout;
         _rng = new Random(def.World.Seed * 31 + 7);
         StaticWorld = TerrainGenerator.Generate(def.World);
-        RenderWorld = StaticWorld.Clone();
         _baseX = def.World.BaseX;
         _baseZ = def.World.BaseZ;
         Player = new Helicopter(loadout);
@@ -136,89 +134,7 @@ public sealed class MissionRuntime
 
     public void PrepareRender()
     {
-        RenderWorld.CopyFrom(StaticWorld);
-        VoxelModels.Stamp(RenderWorld, VoxelModels.Helicopter, Player.Position.X, Player.Position.Y, Player.Position.Z, Player.Yaw, scale: 1.45f);
-        VoxelModels.StampRotor(RenderWorld, Player.Position.X, Player.Position.Y, Player.Position.Z, Player.Yaw, Player.RotorAngle, Voxel.HeliRotor, 1.45f);
-
-        foreach (var e in Enemies)
-        {
-            if (!e.Alive) continue;
-            switch (e.Kind)
-            {
-                case EnemyKind.Turret:
-                    VoxelModels.Stamp(RenderWorld, VoxelModels.Turret, e.Position.X, e.Position.Y, e.Position.Z, e.Yaw);
-                    break;
-                case EnemyKind.Tank:
-                    VoxelModels.Stamp(RenderWorld, VoxelModels.Tank, e.Position.X, e.Position.Y, e.Position.Z, e.Yaw);
-                    break;
-                default:
-                    VoxelModels.Stamp(RenderWorld, VoxelModels.EnemyChopper, e.Position.X, e.Position.Y, e.Position.Z, e.Yaw, scale: 1.35f);
-                    VoxelModels.StampRotor(RenderWorld, e.Position.X, e.Position.Y, e.Position.Z, e.Yaw, e.RotorAngle, Voxel.EnemyAccent, 1.35f);
-                    break;
-            }
-        }
-
-        foreach (var t in Convoy)
-        {
-            if (!t.Alive) continue;
-            VoxelModels.Stamp(RenderWorld, VoxelModels.ConvoyTruck, t.Position.X, t.Position.Y, t.Position.Z, t.Yaw);
-        }
-
-        foreach (var h in Hostages)
-        {
-            if (h.Rescued) continue;
-            VoxelModels.Stamp(RenderWorld, VoxelModels.Hostage, h.Position.X, h.Position.Y, h.Position.Z, 0);
-        }
-
-        foreach (var p in Pickups)
-        {
-            if (p.Taken) continue;
-            var v = p.Type switch
-            {
-                "ammo" => Voxel.PickupAmmo,
-                "armor" => Voxel.PickupArmor,
-                _ => Voxel.PickupFuel
-            };
-            int x = (int)p.Position.X, y = (int)p.Position.Y, z = (int)p.Position.Z;
-            RenderWorld.Set(x, y, z, v);
-            RenderWorld.Set(x, y + 1, z, v);
-        }
-
-        foreach (var pr in Projectiles)
-        {
-            int x = (int)pr.Position.X, y = (int)pr.Position.Y, z = (int)pr.Position.Z;
-            RenderWorld.Set(x, y, z, pr.Explosive ? Voxel.Rocket : Voxel.Tracer);
-        }
-
-        foreach (var ex in Explosions)
-        {
-            int r = ex.Life > 0.25f ? 2 : 1;
-            int cx = (int)ex.Position.X, cy = (int)ex.Position.Y, cz = (int)ex.Position.Z;
-            for (int dy = -r; dy <= r; dy++)
-            for (int dz = -r; dz <= r; dz++)
-            for (int dx = -r; dx <= r; dx++)
-            {
-                if (dx * dx + dy * dy + dz * dz > r * r) continue;
-                RenderWorld.Set(cx + dx, cy + dy, cz + dz, Voxel.Explosion);
-            }
-        }
-
-        foreach (var b in Beacons)
-        {
-            int x = (int)b.X, z = (int)b.Z;
-            int y0 = StaticWorld.GroundHeight(x, z) + 1;
-            for (int y = y0; y < Math.Min(RenderWorld.SizeY - 1, y0 + 10); y++)
-                RenderWorld.Set(x, y, z, Voxel.Beacon);
-        }
-
-        if (Player.WinchDown && !Player.Landed)
-        {
-            int x = (int)Player.Position.X, z = (int)Player.Position.Z;
-            int yTop = (int)Player.Position.Y;
-            int yBot = StaticWorld.GroundHeight(x, z) + 1;
-            for (int y = yBot; y <= yTop; y++)
-                RenderWorld.Set(x, y, z, Voxel.DarkMetal);
-        }
+        // Billboard renderer reads live entity lists; nothing to stamp.
     }
 
     public string ObjectiveSummary()
@@ -302,7 +218,7 @@ public sealed class MissionRuntime
                 e.Position += e.Velocity * dt;
                 e.Position = new Vec3(
                     Math.Clamp(e.Position.X, 3, StaticWorld.SizeX - 4),
-                    Math.Clamp(e.Position.Y, StaticWorld.GroundHeightAt(e.Position.X, e.Position.Z) + 6f, StaticWorld.SizeY - 4),
+                    Math.Clamp(e.Position.Y, StaticWorld.GroundHeightAt(e.Position.X, e.Position.Z) + 6f, StaticWorld.MaxHeight + 24f),
                     Math.Clamp(e.Position.Z, 3, StaticWorld.SizeZ - 4));
             }
             else
@@ -344,10 +260,7 @@ public sealed class MissionRuntime
             bool hit = p.Life <= 0;
             if (!hit)
             {
-                int x = (int)MathF.Floor(p.Position.X);
-                int y = (int)MathF.Floor(p.Position.Y);
-                int z = (int)MathF.Floor(p.Position.Z);
-                if (!StaticWorld.InBounds(x, y, z) || VoxelInfo.IsSolid(StaticWorld.Get(x, y, z)))
+                if (StaticWorld.HitsTerrain(p.Position))
                     hit = true;
             }
 

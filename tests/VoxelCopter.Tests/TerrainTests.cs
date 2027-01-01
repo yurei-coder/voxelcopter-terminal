@@ -6,7 +6,7 @@ namespace VoxelCopter.Tests;
 public class TerrainTests
 {
     [Fact]
-    public void Generate_ProducesSolidTerrainAndWater()
+    public void Generate_ProducesReliefWaterAndPad()
     {
         var world = TerrainGenerator.Generate(new WorldDef
         {
@@ -22,21 +22,12 @@ public class TerrainTests
             BaseZ = 12
         });
 
-        int solid = 0, water = 0, air = 0;
-        foreach (var v in world.Data)
-        {
-            if (v == Voxel.Air) air++;
-            else if (v == Voxel.Water) water++;
-            else solid++;
-        }
-
-        Assert.True(solid > 500);
-        Assert.True(air > 500);
-        Assert.True(water > 0);
-        int padY = world.GroundHeight(12, 12);
-        var top = world.Get(12, padY, 12);
-        Assert.True(top is Voxel.Pad or Voxel.Beacon);
-        Assert.Equal(Voxel.Pad, world.Get(12, padY - (top == Voxel.Beacon ? 1 : 0), 12));
+        float min = world.Heights.Min();
+        float max = world.Heights.Max();
+        Assert.True(max - min > 6f);
+        Assert.Contains(world.Heights, h => h <= world.SeaLevel + 0.05f);
+        Assert.Contains(world.Props, p => p.Kind == PropKind.Pad);
+        Assert.True(world.GroundHeight(12, 12) >= world.SeaLevel);
     }
 
     [Fact]
@@ -45,19 +36,17 @@ public class TerrainTests
         var def = new WorldDef { SizeX = 40, SizeY = 24, SizeZ = 40, Seed = 99, Trees = false, BaseX = 8, BaseZ = 8 };
         var a = TerrainGenerator.Generate(def);
         var b = TerrainGenerator.Generate(def);
-        Assert.Equal(a.Data, b.Data);
+        Assert.Equal(a.Heights, b.Heights);
     }
 
     [Fact]
-    public void Heightmap_MatchesHighestSolid()
+    public void Heightmap_IsSmoothlySampleable()
     {
         var world = TerrainGenerator.GenerateAttract(3);
-        for (int z = 0; z < world.SizeZ; z += 7)
-        for (int x = 0; x < world.SizeX; x += 7)
-        {
-            int h = world.GroundHeight(x, z);
-            Assert.True(VoxelInfo.IsSolid(world.Get(x, h, z)) || world.Get(x, h, z) == Voxel.Pad);
-        }
+        float h0 = world.GroundHeightAt(20.1f, 20.1f);
+        float h1 = world.GroundHeightAt(20.4f, 20.2f);
+        Assert.True(Math.Abs(h0 - h1) < 4f);
+        Assert.True(world.MapW >= world.SizeX * 2);
     }
 
     [Fact]

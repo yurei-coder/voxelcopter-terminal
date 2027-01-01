@@ -25,10 +25,11 @@ public sealed class GameApp
     private readonly CampaignDef _campaignDef;
     private readonly Dictionary<string, MissionDef> _missions;
     private CampaignState _campaign;
-    private readonly VoxelRaycaster _raycaster = new();
-    private readonly Camera _camera = new();
+    private readonly VoxelSpaceRenderer _space = new();
+    private readonly VoxelSpaceCamera _camera = new();
     private readonly InputState _input = new();
-    private readonly HoldTracker _holds = new();
+    private readonly IKeyboardBackend _keys = Keyboard.CreateBackend();
+    private bool _showInputDebug = true;
     private FrameBuffer _fb;
     private CellBuffer _cells;
     private Screen _screen = Screen.Title;
@@ -38,7 +39,7 @@ public sealed class GameApp
     private MissionRuntime? _runtime;
     private Vec3 _camSmooth;
     private float _time;
-    private VoxelWorld? _attract;
+    private HeightmapTerrain? _attract;
     private float _attractYaw;
     private string _toast = "";
     private float _toastTime;
@@ -84,7 +85,8 @@ public sealed class GameApp
                 _cells.Resize(term.Columns, term.Rows);
             }
 
-            Keyboard.Poll(_input, _holds, _time);
+            Keyboard.Poll(_input, _keys);
+            if (_input.ToggleDebug) _showInputDebug = !_showInputDebug;
             if (_input.Help && _screen is Screen.Title or Screen.Campaign or Screen.Play or Screen.Pause)
                 _screen = _screen == Screen.Help ? Screen.Title : Screen.Help;
 
@@ -114,9 +116,9 @@ public sealed class GameApp
         }
         if (_runtime != null)
         {
-            var idle = new InputState();
-            for (int i = 0; i < 30; i++)
-                _runtime.Tick(1f / 30f, idle);
+            var lift = new InputState { CollectiveUp = true };
+            for (int i = 0; i < 50; i++)
+                _runtime.Tick(1f / 30f, lift);
         }
         Draw();
         _cells.FromFrame(_fb);
@@ -236,9 +238,11 @@ public sealed class GameApp
     {
         if (_screen is Screen.Play or Screen.Pause or Screen.Debrief && _runtime != null)
         {
-            _runtime.PrepareRender();
-            _camera.Chase(_runtime.Player.Position, _runtime.Player.Yaw, 1f / 30f, ref _camSmooth);
-            _raycaster.Render(_runtime.RenderWorld, _camera, _fb, _time);
+            var p = _runtime.Player;
+            _camera.FromHelicopter(p.Position, p.Yaw, p.Velocity, p.Bank, _fb.Height);
+            _space.Render(_runtime.StaticWorld, _camera, _fb, _time);
+            BillboardRenderer.DrawMission(_space, _camera, _fb, _runtime.StaticWorld, _runtime);
+            CockpitOverlay.Draw(_fb, _runtime);
             return;
         }
 
@@ -248,15 +252,18 @@ public sealed class GameApp
     private void DrawAttract()
     {
         var world = _attract!;
-        var render = world.Clone();
-        float hx = 22 + MathF.Cos(_attractYaw) * 10f;
-        float hz = 22 + MathF.Sin(_attractYaw) * 10f;
-        float hy = world.GroundHeightAt(hx, hz) + 9f;
-        VoxelModels.Stamp(render, VoxelModels.Helicopter, hx, hy, hz, _attractYaw + MathF.PI / 2, scale: 1.45f);
-        VoxelModels.StampRotor(render, hx, hy, hz, _attractYaw, _time * 20f, Voxel.HeliRotor, 1.45f);
-        var from = new Vec3(hx - 14, hy + 8, hz - 12);
-        _camera.LookAt(from, new Vec3(hx, hy, hz));
-        _raycaster.Render(render, _camera, _fb, _time);
+        float hx = 28 + MathF.Cos(_attractYaw) * 16f;
+        float hz = 28 + MathF.Sin(_attractYaw) * 16f;
+        float hy = world.GroundHeightAt(hx, hz) + 10f;
+        _camera.X = hx;
+        _camera.Z = hz;
+        _camera.Height = hy;
+        _camera.Yaw = _attractYaw + MathF.PI * 0.5f;
+        _camera.Pitch = -0.08f;
+        _camera.Roll = MathF.Sin(_time * 0.4f) * 0.04f;
+        _camera.Horizon = _fb.Height * 0.40f;
+        _space.Render(world, _camera, _fb, _time);
+        BillboardRenderer.DrawProps(_space, _camera, _fb, world);
     }
 
     private void OverlayUi()
@@ -324,19 +331,22 @@ public sealed class GameApp
         _cells.PutTextCentered(1, "CONTROLS", gold, Rgb.Black);
         string[] lines =
         {
-            "W/S or UP/DOWN     pitch forward / back",
+            "W / UP             lift off if landed, otherwise fly forward",
+            "S / DOWN           fly back",
             "A/D or LEFT/RIGHT  yaw",
             "Q / E              strafe left / right",
             "R / F or PGUP/PGDN collective (climb / descend)",
             "SPACE              guns",
             "X or TAB           rockets",
             "C                  toggle winch (pickups / hostages)",
+            "I or F3            toggle input debug overlay",
             "Land on crates or hostages, or hover with winch down",
             "Land on the base pad to refuel, rearm, repair, drop hostages",
             "P or ESC           pause",
             "H                  this help",
             "Campaign: arrows select, ENTER briefing, U upgrades",
-            "ENTER / ESC        confirm / back"
+            "ENTER / ESC        confirm / back",
+            "Windows uses GetAsyncKeyState so held keys work in Windows Terminal"
         };
         for (int i = 0; i < lines.Length; i++)
             _cells.PutText(3, 3 + i, lines[i], white, Rgb.Black);
@@ -425,12 +435,15 @@ public sealed class GameApp
     {
         if (_runtime == null) return;
         var p = _runtime.Player;
-        _cells.PutText(1, 0, $"FUEL {Bar(p.Fuel, p.Loadout.MaxFuel)}  ARM {Bar(p.Armor, p.Loadout.MaxArmor)}", white, Rgb.Black);
-        _cells.PutText(1, 1, $"GUN {p.GunAmmo,3}  RKT {p.Rockets,2}  ALT {p.Position.Y,4:0.0}  {(p.Landed ? "LANDED" : p.WinchDown ? "WINCH" : "FLY")}  HST {p.HostagesAboard}", dim, Rgb.Black);
-        _cells.PutText(1, _cells.Height - 2, _runtime.StatusLine, gold, Rgb.Black);
-        _cells.PutText(1, _cells.Height - 1, $"SCORE {_runtime.Score}   T {_runtime.Time:0}s   H help  P pause", dim, Rgb.Black);
-        DrawRadar();
+        float agl = p.Position.Y - _runtime.StaticWorld.GroundHeightAt(p.Position.X, p.Position.Z);
+        _cells.PutText(2, 1, $"ALT {p.Position.Y,5:0.0}  AGL {agl,4:0.0}  SPD {p.Speed,4:0.0}  HDG {p.HeadingDegrees,3:0}", white, Rgb.Black);
+        _cells.PutText(2, 2, $"GUN {p.GunAmmo,3}  RKT {p.Rockets,2}  {(p.Landed ? "LANDED  W/R LIFT" : p.WinchDown ? "WINCH" : "FLY")}  HST {p.HostagesAboard}", dim, Rgb.Black);
+        _cells.PutText(2, _cells.Height - 3, _runtime.StatusLine, gold, Rgb.Black);
+        _cells.PutText(2, _cells.Height - 2, $"SCORE {_runtime.Score}   T {_runtime.Time:0}s   H help  P pause  I input", dim, Rgb.Black);
+        if (_showInputDebug)
+            _cells.PutText(2, _cells.Height - 4, $"IN[{_keys.Name}] {_keys.DebugHeld()}  FWD={_input.Forward} YAW={(_input.YawLeft ? "L" : _input.YawRight ? "R" : "-")} COL={(_input.CollectiveUp ? "+" : _input.CollectiveDown ? "-" : "0")}", green, Rgb.Black);
         if (!p.Alive) _cells.PutTextCentered(_cells.Height / 2, "MAYDAY", red, Rgb.Black);
+        if (p.Landed) _cells.PutTextCentered(_cells.Height / 2 + 2, "HOLD W OR R TO LIFT", gold, Rgb.Black);
     }
 
     private void DrawRadar()

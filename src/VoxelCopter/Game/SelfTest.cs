@@ -23,10 +23,14 @@ public static class SelfTest
             {
                 // generator clamps; still must be playable
             }
-            int solid = 0;
-            for (int i = 0; i < world.Data.Length; i++)
-                if (world.Data[i] != Voxel.Air) solid++;
-            if (solid < 100) throw new InvalidOperationException($"Mission {m.Id} generated an empty world.");
+            float minH = float.MaxValue, maxH = float.MinValue;
+            for (int i = 0; i < world.Heights.Length; i++)
+            {
+                minH = Math.Min(minH, world.Heights[i]);
+                maxH = Math.Max(maxH, world.Heights[i]);
+            }
+            if (maxH - minH < 4f) throw new InvalidOperationException($"Mission {m.Id} terrain is too flat.");
+            if (world.MapW < 64) throw new InvalidOperationException($"Mission {m.Id} heightmap is too small.");
 
             var runtime = new MissionRuntime(m, Loadout.FromCampaign(new CampaignState(campaign)));
             var input = new InputState { CollectiveUp = true, Forward = true };
@@ -43,7 +47,9 @@ public static class SelfTest
         if (!loaded.IsCompleted(campaign.StartMission))
             throw new InvalidOperationException("Save/load failed.");
 
-        Console.WriteLine($"Self-test OK: {missions.Count} missions, campaign '{campaign.Title}'.");
+        InputSelfTest.Run();
+
+        Console.WriteLine($"Self-test OK: {missions.Count} missions, campaign '{campaign.Title}', input mapping OK.");
         return 0;
     }
 }

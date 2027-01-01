@@ -1,23 +1,21 @@
 using VoxelCopter.Campaign;
 using VoxelCopter.Entities;
 using VoxelCopter.Input;
+using VoxelCopter.Missions;
 using VoxelCopter.World;
 
 namespace VoxelCopter.Tests;
 
 public class HelicopterTests
 {
-    private static VoxelWorld FlatWorld()
+    private static HeightmapTerrain FlatWorld()
     {
-        var w = new VoxelWorld(32, 20, 32);
+        var w = new HeightmapTerrain(32, 32, 1);
         for (int z = 0; z < 32; z++)
         for (int x = 0; x < 32; x++)
-        {
-            w.Set(x, 0, z, Voxel.Rock);
-            w.Set(x, 1, z, Voxel.Grass);
-            w.Set(x, 2, z, Voxel.Grass);
-        }
-        w.RecomputeHeightmap();
+            w.SetMap(x, z, 3f, VoxelCopter.Rendering.Rgb.White);
+        w.SeaLevel = 1;
+        w.RecomputeMaxHeight();
         return w;
     }
 
@@ -48,14 +46,28 @@ public class HelicopterTests
     }
 
     [Fact]
+    public void ForwardWhileLanded_LiftsOff()
+    {
+        var world = FlatWorld();
+        var heli = new Helicopter(new Loadout())
+        {
+            Position = new Vec3(10, world.GroundHeightAt(10, 10) + 1.15f, 10),
+            Landed = true,
+            Collective = 0.55f
+        };
+        for (int i = 0; i < 20; i++)
+            heli.Tick(0.05f, new InputState { Forward = true }, world, 4, 4);
+        Assert.False(heli.Landed);
+    }
+
+    [Fact]
     public void LandingOnPad_Resupplies()
     {
         var world = FlatWorld();
-        VoxelModels.StampPad(world, 8, 8, 4);
-        world.RecomputeHeightmap();
+        world.FlattenPad(8, 8, 4);
         var heli = new Helicopter(new Loadout())
         {
-            Position = new Vec3(8, world.GroundHeight(8, 8) + 1.05f, 8),
+            Position = new Vec3(8, world.GroundHeight(8, 8) + 1.15f, 8),
             Landed = true,
             Fuel = 10,
             Armor = 10,
