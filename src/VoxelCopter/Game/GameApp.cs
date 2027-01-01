@@ -39,6 +39,7 @@ public sealed class GameApp
     private MissionRuntime? _runtime;
     private Vec3 _camSmooth;
     private float _time;
+    private float _cursorHideAt;
     private HeightmapTerrain? _attract;
     private float _attractYaw;
     private string _toast = "";
@@ -63,44 +64,55 @@ public sealed class GameApp
     public void Run()
     {
         using var term = new TerminalDisplay();
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        double last = clock.Elapsed.TotalSeconds;
-        Console.CancelKeyPress += (_, e) => { e.Cancel = true; _running = false; };
-
-        while (_running)
+        try
         {
-            double now = clock.Elapsed.TotalSeconds;
-            float dt = (float)Math.Clamp(now - last, 0, 0.05);
-            last = now;
-            _time += dt;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double last = clock.Elapsed.TotalSeconds;
+            Console.CancelKeyPress += (_, e) => { e.Cancel = true; _running = false; };
 
-            if (term.QuerySize())
+            while (_running)
             {
-                _fb.Resize(term.Columns, term.Rows * 2);
-                _cells.Resize(term.Columns, term.Rows);
+                double now = clock.Elapsed.TotalSeconds;
+                float dt = (float)Math.Clamp(now - last, 0, 0.05);
+                last = now;
+                _time += dt;
+
+                if (term.QuerySize())
+                {
+                    _fb.Resize(term.Columns, term.Rows * 2);
+                    _cells.Resize(term.Columns, term.Rows);
+                }
+                else if (_fb.Width != term.Columns || _fb.Height != term.Rows * 2)
+                {
+                    _fb.Resize(term.Columns, term.Rows * 2);
+                    _cells.Resize(term.Columns, term.Rows);
+                }
+
+                Keyboard.Poll(_input, _keys);
+                if (_input.ToggleDebug) _showInputDebug = !_showInputDebug;
+                if (_input.Help && _screen is Screen.Title or Screen.Campaign or Screen.Play or Screen.Pause)
+                    _screen = _screen == Screen.Help ? Screen.Title : Screen.Help;
+
+                Update(dt);
+                Draw();
+                _cells.FromFrame(_fb);
+                OverlayUi();
+                // The old console shows the cursor again after a resize.
+                if ((_time - _cursorHideAt) > 1.5f)
+                {
+                    term.HideCursor();
+                    _cursorHideAt = _time;
+                }
+                term.Present(_cells);
+
+                int sleep = 16 - (int)((clock.Elapsed.TotalSeconds - now) * 1000);
+                if (sleep > 0) Thread.Sleep(sleep);
             }
-            else if (_fb.Width != term.Columns || _fb.Height != term.Rows * 2)
-            {
-                _fb.Resize(term.Columns, term.Rows * 2);
-                _cells.Resize(term.Columns, term.Rows);
-            }
-
-            Keyboard.Poll(_input, _keys);
-            if (_input.ToggleDebug) _showInputDebug = !_showInputDebug;
-            if (_input.Help && _screen is Screen.Title or Screen.Campaign or Screen.Play or Screen.Pause)
-                _screen = _screen == Screen.Help ? Screen.Title : Screen.Help;
-
-            Update(dt);
-            Draw();
-            _cells.FromFrame(_fb);
-            OverlayUi();
-            term.Present(_cells);
-
-            int sleep = 16 - (int)((clock.Elapsed.TotalSeconds - now) * 1000);
-            if (sleep > 0) Thread.Sleep(sleep);
         }
-
-        SaveSystem.Save(_campaign, _savePath);
+        finally
+        {
+            SaveSystem.Save(_campaign, _savePath);
+        }
     }
 
     public FrameBuffer Capture(Screen screen, int width, int height, string? missionId = null)
@@ -240,8 +252,11 @@ public sealed class GameApp
         {
             var p = _runtime.Player;
             _camera.FromHelicopter(p.Position, p.Yaw, p.Velocity, p.Bank, _fb.Height);
+            float ground = _runtime.StaticWorld.GroundHeightAt(p.Position.X, p.Position.Z);
+            _camera.Height = Math.Max(_camera.Height, ground + 14f);
             _space.Render(_runtime.StaticWorld, _camera, _fb, _time);
             BillboardRenderer.DrawMission(_space, _camera, _fb, _runtime.StaticWorld, _runtime);
+            _fb.FinishScene();
             CockpitOverlay.Draw(_fb, _runtime);
             return;
         }
@@ -254,16 +269,17 @@ public sealed class GameApp
         var world = _attract!;
         float hx = 28 + MathF.Cos(_attractYaw) * 16f;
         float hz = 28 + MathF.Sin(_attractYaw) * 16f;
-        float hy = world.GroundHeightAt(hx, hz) + 10f;
+        float hy = world.GroundHeightAt(hx, hz) + 20f;
         _camera.X = hx;
         _camera.Z = hz;
         _camera.Height = hy;
         _camera.Yaw = _attractYaw + MathF.PI * 0.5f;
-        _camera.Pitch = -0.08f;
-        _camera.Roll = MathF.Sin(_time * 0.4f) * 0.04f;
-        _camera.Horizon = _fb.Height * 0.40f;
+        _camera.Pitch = -0.12f;
+        _camera.Roll = MathF.Sin(_time * 0.35f) * 0.03f;
+        _camera.Horizon = _fb.Height * 0.38f + _camera.Pitch * _fb.Height;
         _space.Render(world, _camera, _fb, _time);
         BillboardRenderer.DrawProps(_space, _camera, _fb, world);
+        _fb.FinishScene();
     }
 
     private void OverlayUi()

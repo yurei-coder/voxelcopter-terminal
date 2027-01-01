@@ -128,14 +128,30 @@ public static class BillboardRenderer
         }
     }
 
+    private static void DrawGlow(VoxelSpaceRenderer space, VoxelSpaceCamera cam, FrameBuffer fb, float x, float z, float height, float width, Rgb color, float absY)
+    {
+        if (!space.Project(cam, fb, new Vec3(x, absY, z), out int sx, out int syBase, out float depth, out float size))
+            return;
+        if (!space.Project(cam, fb, new Vec3(x, absY + height, z), out _, out int syTop, out _, out _))
+            return;
+        if (sx < 0 || sx >= fb.Width) return;
+        if (depth > space.ColumnDepth[Math.Clamp(sx, 0, fb.Width - 1)] + 1.5f && syBase > space.YBuffer[Math.Clamp(sx, 0, fb.Width - 1)])
+            return;
+
+        int halfW = Math.Max(1, (int)(width * size * 0.5f));
+        int y0 = Math.Min(syTop, syBase);
+        int y1 = Math.Max(syTop, syBase);
+        fb.FillRectAdd(sx - halfW, y0, halfW * 2, Math.Max(2, y1 - y0), color);
+    }
+
     public static void DrawProps(VoxelSpaceRenderer space, VoxelSpaceCamera cam, FrameBuffer fb, HeightmapTerrain terrain)
     {
         foreach (var prop in terrain.Props)
         {
+            if (prop.Kind == PropKind.Tree) continue;
             float ground = terrain.GroundHeightAt(prop.X, prop.Z);
-            var color = prop.Color;
-            float w = prop.Kind == PropKind.Tree ? prop.Width : Math.Max(2.2f, prop.Width * 0.55f);
-            DrawSpriteAt(space, cam, fb, prop.X, prop.Z, prop.Height, w, color, prop.Kind == PropKind.Tree, ground);
+            float w = Math.Max(2.4f, prop.Width * 0.5f);
+            DrawSpriteAt(space, cam, fb, prop.X, prop.Z, prop.Height, w, prop.Color, false, ground);
         }
     }
 
@@ -182,15 +198,15 @@ public static class BillboardRenderer
         }
 
         foreach (var b in runtime.Beacons)
-            DrawSpriteAt(space, cam, fb, b.X, b.Z, 12f, 1.0f, new Rgb(70, 220, 255), false, terrain.GroundHeightAt(b.X, b.Z));
+            DrawGlow(space, cam, fb, b.X, b.Z, 12f, 1.0f, new Rgb(18, 70, 90), terrain.GroundHeightAt(b.X, b.Z));
 
         foreach (var pr in runtime.Projectiles)
         {
-            var c = pr.Explosive ? new Rgb(255, 120, 40) : new Rgb(255, 230, 90);
-            DrawSpriteAt(space, cam, fb, pr.Position.X, pr.Position.Z, 0.6f, 0.45f, c, false, pr.Position.Y);
+            var c = pr.Explosive ? new Rgb(90, 36, 8) : new Rgb(80, 70, 18);
+            DrawGlow(space, cam, fb, pr.Position.X, pr.Position.Z, 0.6f, 0.45f, c, pr.Position.Y);
         }
 
         foreach (var ex in runtime.Explosions)
-            DrawSpriteAt(space, cam, fb, ex.Position.X, ex.Position.Z, 3.2f, 3.2f, new Rgb(255, 168, 48), false, ex.Position.Y);
+            DrawGlow(space, cam, fb, ex.Position.X, ex.Position.Z, 3.2f, 3.2f, new Rgb(110, 52, 10), ex.Position.Y);
     }
 }

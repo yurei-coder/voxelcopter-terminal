@@ -12,14 +12,14 @@
     "biome": "coastal",
     "trees": true,
     "treeDensity": 0.028,
-    "baseX": 14,
-    "baseZ": 14,
+    "baseX": 34,
+    "baseZ": 64,
     "buildings": [
       { "x": 36, "z": 22, "w": 6, "d": 6, "h": 5, "kind": "bunker" }
     ]
   },
-  "playerStart": { "x": 14, "y": 0, "z": 14 },
-  "playerYaw": 0.7,
+  "playerStart": { "x": 34, "y": 0, "z": 64 },
+  "playerYaw": 4.32,
   "objectives": [
     { "type": "destroy", "target": "aa", "count": 3, "label": "Destroy AA turrets" }
   ],

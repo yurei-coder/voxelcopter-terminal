@@ -1,3 +1,4 @@
+using VoxelCopter.Entities;
 using VoxelCopter.Missions;
 using VoxelCopter.Rendering;
 
@@ -5,11 +6,13 @@ namespace VoxelCopter.World;
 
 public static class TerrainGenerator
 {
+    private static readonly Vec3 Sun = new Vec3(0.42f, 0.78f, 0.46f).Normalized();
+
     public static HeightmapTerrain Generate(WorldDef def)
     {
         int sx = Math.Clamp(def.SizeX, 32, 160);
         int sz = Math.Clamp(def.SizeZ, 32, 160);
-        var terrain = new HeightmapTerrain(sx, sz, mapScale: 3);
+        var terrain = new HeightmapTerrain(sx, sz, 1024, 1024);
         int seed = def.Seed;
         float sea = Math.Clamp(def.SeaLevel, 2, 12);
         terrain.SeaLevel = sea;
@@ -17,11 +20,11 @@ public static class TerrainGenerator
 
         float relief = biome switch
         {
-            "desert" => 16f,
-            "coastal" => 22f,
+            "desert" => 28f,
+            "coastal" => 34f,
             "alpine" => 38f,
-            "urban" => 12f,
-            _ => 26f
+            "urban" => 18f,
+            _ => 36f
         };
 
         int mw = terrain.MapW;
@@ -33,39 +36,64 @@ public static class TerrainGenerator
         {
             float nx = mx / (float)mw;
             float nz = mz / (float)mh;
-            float n = Noise.Fbm(nx * 3.4f, nz * 3.4f, seed, 6);
-            float ridge = 1f - MathF.Abs(Noise.Fbm(nx * 2.2f + 11f, nz * 2.2f, seed + 17, 4) * 2f - 1f);
-            float detail = Noise.Fbm(nx * 9f, nz * 9f, seed + 41, 3);
+            // Large landforms only: two low octaves plus a soft ridge.
+            float n = Noise.Fbm(nx * 1.35f, nz * 1.35f, seed, 3);
+            float broad = Noise.Fbm(nx * 0.7f + 8f, nz * 0.7f, seed + 3, 2);
+            float ridge = 1f - MathF.Abs(Noise.Fbm(nx * 1.1f + 4f, nz * 1.1f, seed + 17, 2) * 2f - 1f);
             float edge = EdgeFalloff(mx, mz, mw, mh);
-            float h = sea + 2f + n * relief + ridge * ridge * (biome == "alpine" ? 14f : 6f) + detail * 2.2f;
+            float h = sea + 1.5f + broad * relief * 0.28f + n * relief * 0.38f + ridge * ridge * (biome == "alpine" ? 10f : 5f);
             if (biome == "coastal")
-                h -= (1f - nz) * 8f;
+                h -= MathF.Pow(Math.Clamp((0.42f - nz) / 0.42f, 0f, 1f), 1.2f) * 16f;
             if (biome == "desert")
-                h = sea + 1.5f + n * relief * 0.7f + ridge * 4f;
-            h *= 0.42f + 0.58f * edge;
+                h = sea + 1.2f + broad * relief * 0.22f + n * relief * 0.28f + ridge * 3f;
+            h = sea + (h - sea) * (0.35f + 0.65f * edge);
             raw[mz * mw + mx] = h;
         }
 
-        ThermalErode(raw, mw, mh, iterations: 8);
-        CarveRivers(raw, mw, mh, sea, seed);
-        Smooth(raw, mw, mh, passes: 2);
+        Smooth(raw, mw, mh, passes: 5);
+        ThermalErode(raw, mw, mh, iterations: 4);
+        CarveBroadValleys(raw, mw, mh, sea, seed);
+        RaiseMassifs(raw, mw, mh, seed, relief, def.BaseX, def.BaseZ, sx, sz);
+        Smooth(raw, mw, mh, passes: 4);
+        float ceiling = sea + relief * 1.05f;
+        for (int i = 0; i < raw.Length; i++)
+            if (raw[i] > ceiling) raw[i] = ceiling;
+        if (def.BaseX >= 0 && def.BaseZ >= 0)
+            FlattenApron(raw, mw, mh, def.BaseX, def.BaseZ, sx, sz, radius: 9f);
+
+        for (int mz = 0; mz < mh; mz++)
+        for (int mx = 0; mx < mw; mx++)
+        {
+            float h = raw[mz * mw + mx];
+            if (h < sea)
+                h = sea;
+            raw[mz * mw + mx] = h;
+        }
+
+        // Flatten water after blur so the shoreline stays calm.
+        for (int mz = 0; mz < mh; mz++)
+        for (int mx = 0; mx < mw; mx++)
+        {
+            if (raw[mz * mw + mx] <= sea + 0.35f)
+                raw[mz * mw + mx] = sea;
+        }
+
+        float peak = sea;
+        for (int i = 0; i < raw.Length; i++)
+            if (raw[i] > peak) peak = raw[i];
 
         for (int mz = 0; mz < mh; mz++)
         for (int mx = 0; mx < mw; mx++)
         {
             float h = raw[mz * mw + mx];
             float slope = Slope(raw, mw, mh, mx, mz);
-            var color = ColorFor(biome, h, sea, slope, mx, mz, seed);
-            if (h < sea)
-            {
-                h = sea - 0.15f;
-                color = WaterColor(mx, mz, seed);
-            }
+            float light = SunLight(raw, mw, mh, mx, mz);
+            var color = ColorFor(biome, h, sea, peak, slope);
+            color = color.Scale(light);
             terrain.SetMap(mx, mz, h, color);
         }
 
-        if (def.Trees)
-            ScatterTrees(terrain, seed, def.TreeDensity, biome);
+        BlurColors(terrain, passes: 2);
 
         if (def.Buildings != null)
         {
@@ -95,8 +123,14 @@ public static class TerrainGenerator
 
         if (def.BaseX >= 0 && def.BaseZ >= 0)
             terrain.FlattenPad(def.BaseX, def.BaseZ, 5);
+        else
+        {
+            terrain.RecomputeMaxHeight();
+            terrain.BuildMips();
+        }
 
         terrain.RecomputeMaxHeight();
+        terrain.BuildMips();
         return terrain;
     }
 
@@ -110,8 +144,8 @@ public static class TerrainGenerator
             Seed = seed,
             SeaLevel = 7,
             Biome = "coastal",
-            Trees = true,
-            TreeDensity = 0.04f,
+            Trees = false,
+            TreeDensity = 0f,
             BaseX = 22,
             BaseZ = 22,
             Buildings = new[]
@@ -147,9 +181,9 @@ public static class TerrainGenerator
                         best = ni;
                     }
                 }
-                if (best >= 0 && maxDiff > 1.15f)
+                if (best >= 0 && maxDiff > 1.8f)
                 {
-                    float move = (maxDiff - 1.15f) * 0.35f;
+                    float move = (maxDiff - 1.8f) * 0.22f;
                     next[i] -= move;
                     next[best] += move;
                 }
@@ -158,57 +192,34 @@ public static class TerrainGenerator
         }
     }
 
-    private static void CarveRivers(float[] h, int w, int d, float sea, int seed)
+    private static void CarveBroadValleys(float[] h, int w, int d, float sea, int seed)
     {
-        var acc = new float[h.Length];
-        for (int i = 0; i < acc.Length; i++) acc[i] = 1f;
-
-        var order = Enumerable.Range(0, h.Length).OrderByDescending(i => h[i]).ToArray();
-        int[] ox = { 1, -1, 0, 0, 1, 1, -1, -1 };
-        int[] oz = { 0, 0, 1, -1, 1, -1, 1, -1 };
-        foreach (int i in order)
+        // A few long, wide valleys rather than noisy rivulets.
+        int[] ox = { 1, -1, 0, 0 };
+        int[] oz = { 0, 0, 1, -1 };
+        for (int n = 0; n < 4; n++)
         {
-            int x = i % w;
-            int z = i / w;
-            if (x <= 0 || z <= 0 || x >= w - 1 || z >= d - 1) continue;
-            int best = i;
-            float bestH = h[i];
-            for (int k = 0; k < 8; k++)
+            int x = 40 + (int)(Noise.Hash(n, 3, seed) * (w - 80));
+            int z = 40 + (int)(Noise.Hash(n, 9, seed + 2) * (d - 80));
+            for (int s = 0; s < 220; s++)
             {
-                int ni = (z + oz[k]) * w + (x + ox[k]);
-                if (h[ni] < bestH)
+                if (x <= 8 || z <= 8 || x >= w - 9 || z >= d - 9) break;
+                for (int rz = -7; rz <= 7; rz++)
+                for (int rx = -7; rx <= 7; rx++)
                 {
-                    bestH = h[ni];
-                    best = ni;
+                    float dist = MathF.Sqrt(rx * rx + rz * rz);
+                    if (dist > 7f) continue;
+                    float fall = 1f - dist / 7f;
+                    int i = (z + rz) * w + (x + rx);
+                    h[i] -= 1.35f * fall;
+                    if (h[i] < sea + 0.8f)
+                        h[i] = Math.Min(h[i], sea);
                 }
-            }
-            if (best != i) acc[best] += acc[i];
-        }
-
-        for (int i = 0; i < h.Length; i++)
-        {
-            if (acc[i] < 28f) continue;
-            float carve = MathF.Min(5.5f, MathF.Log(acc[i]) * 0.85f);
-            h[i] -= carve;
-            if (h[i] < sea + 0.4f && acc[i] > 50f)
-                h[i] = Math.Min(h[i], sea - 0.2f);
-        }
-
-        // A couple of authored valley seeds so maps always have readable lowlands.
-        for (int n = 0; n < 3; n++)
-        {
-            int x = 8 + (int)(Noise.Hash(n, 3, seed) * (w - 16));
-            int z = 8 + (int)(Noise.Hash(n, 9, seed + 2) * (d - 16));
-            for (int s = 0; s < 40; s++)
-            {
-                if (x <= 1 || z <= 1 || x >= w - 2 || z >= d - 2) break;
-                h[z * w + x] -= 1.4f;
                 int best = 0;
                 float bestH = float.MaxValue;
                 for (int k = 0; k < 4; k++)
                 {
-                    int nx = x + ox[k], nz = z + oz[k];
-                    float hh = h[nz * w + nx];
+                    float hh = h[(z + oz[k]) * w + (x + ox[k])];
                     if (hh < bestH) { bestH = hh; best = k; }
                 }
                 x += ox[best];
@@ -225,11 +236,12 @@ public static class TerrainGenerator
             for (int z = 1; z < d - 1; z++)
             for (int x = 1; x < w - 1; x++)
             {
-                float s = 0;
-                for (int oz = -1; oz <= 1; oz++)
-                for (int ox = -1; ox <= 1; ox++)
-                    s += h[(z + oz) * w + (x + ox)];
-                tmp[z * w + x] = s / 9f;
+                float s = h[z * w + x] * 4f;
+                s += h[z * w + x - 1] * 2f + h[z * w + x + 1] * 2f;
+                s += h[(z - 1) * w + x] * 2f + h[(z + 1) * w + x] * 2f;
+                s += h[(z - 1) * w + x - 1] + h[(z - 1) * w + x + 1];
+                s += h[(z + 1) * w + x - 1] + h[(z + 1) * w + x + 1];
+                tmp[z * w + x] = s / 16f;
             }
             for (int z = 1; z < d - 1; z++)
             for (int x = 1; x < w - 1; x++)
@@ -239,63 +251,146 @@ public static class TerrainGenerator
 
     private static float Slope(float[] h, int w, int d, int x, int z)
     {
-        float hx = h[z * w + Math.Clamp(x + 1, 0, w - 1)] - h[z * w + Math.Clamp(x - 1, 0, w - 1)];
-        float hz = h[Math.Clamp(z + 1, 0, d - 1) * w + x] - h[Math.Clamp(z - 1, 0, d - 1) * w + x];
-        return MathF.Sqrt(hx * hx + hz * hz);
+        const int span = 8;
+        float hx = h[z * w + Math.Clamp(x + span, 0, w - 1)] - h[z * w + Math.Clamp(x - span, 0, w - 1)];
+        float hz = h[Math.Clamp(z + span, 0, d - 1) * w + x] - h[Math.Clamp(z - span, 0, d - 1) * w + x];
+        return MathF.Sqrt(hx * hx + hz * hz) / (span * 2f);
     }
 
-    private static Rgb ColorFor(string biome, float h, float sea, float slope, int x, int z, int seed)
+    private static float SunLight(float[] h, int w, int d, int x, int z)
     {
-        float n = Noise.Hash(x, z, seed + 5);
-        if (h <= sea + 1.1f) return new Rgb(196, 178, 112);
-        if (slope > 3.4f || h > sea + 22f)
+        const int span = 10;
+        float hx = h[z * w + Math.Clamp(x + span, 0, w - 1)] - h[z * w + Math.Clamp(x - span, 0, w - 1)];
+        float hz = h[Math.Clamp(z + span, 0, d - 1) * w + x] - h[Math.Clamp(z - span, 0, d - 1) * w + x];
+        var n = new Vec3(-hx, span * 0.85f, -hz).Normalized();
+        float ndotl = MathF.Max(0f, Vec3.Dot(n, Sun));
+        // Soft directional sun, kept continuous so the colour map stays a smooth gradient.
+        return 0.38f + 0.62f * ndotl;
+    }
+
+    private static Rgb ColorFor(string biome, float h, float sea, float peak, float slope)
+    {
+        if (h <= sea + 0.05f)
+            return new Rgb(34, 88, 138);
+
+        float elev = h - sea;
+        float span = Math.Max(8f, peak - sea);
+        float t = elev / span;
+
+        // Five-colour biome palette, blended by elevation and slope. No noise dither.
+        var sand = biome == "desert" ? new Rgb(206, 176, 104) : new Rgb(194, 178, 118);
+        var grass = biome == "desert" ? new Rgb(176, 148, 86) : biome == "alpine" ? new Rgb(72, 124, 68) : new Rgb(78, 140, 64);
+        var rock = biome == "desert" ? new Rgb(156, 122, 86) : new Rgb(132, 126, 116);
+        var snow = new Rgb(228, 234, 238);
+
+        Rgb c = Rgb.Lerp(sand, grass, SmoothStep(0.35f, 2.4f, elev));
+        float rockAmt = Math.Max(SmoothStep(0.12f, 0.28f, slope), SmoothStep(0.58f, 0.80f, t));
+        c = Rgb.Lerp(c, rock, rockAmt);
+        float snowAt = biome == "alpine" ? 0.78f : 0.90f;
+        c = Rgb.Lerp(c, snow, SmoothStep(snowAt, snowAt + 0.12f, t));
+        return c;
+    }
+
+    private static void BlurColors(HeightmapTerrain terrain, int passes)
+    {
+        int w = terrain.MapW, h = terrain.MapH;
+        var tmp = new Rgb[w * h];
+        for (int p = 0; p < passes; p++)
         {
-            if (h > sea + 28f || biome == "alpine" && h > sea + 24f)
-                return new Rgb(226, 232, 238);
-            return new Rgb((byte)(112 + n * 20), (byte)(112 + n * 16), (byte)(118 + n * 14));
-        }
-        if (biome == "desert")
-            return new Rgb((byte)(186 + n * 20), (byte)(158 + n * 16), (byte)(92 + n * 10));
-        if (h > sea + 16f)
-            return new Rgb(92, 118, 64);
-        byte g = (byte)(78 + n * 50);
-        byte r = (byte)(42 + n * 28);
-        return new Rgb(r, g, (byte)(36 + n * 18));
-    }
-
-    private static Rgb WaterColor(int x, int z, int seed)
-    {
-        float n = Noise.Hash(x, z, seed + 8);
-        return new Rgb((byte)(24 + n * 10), (byte)(72 + n * 20), (byte)(128 + n * 30));
-    }
-
-    private static void ScatterTrees(HeightmapTerrain terrain, int seed, float density, string biome)
-    {
-        if (biome == "desert") return;
-        density = Math.Clamp(density <= 0 ? 0.03f : density, 0.008f, 0.09f);
-        for (int z = 3; z < terrain.SizeZ - 3; z++)
-        for (int x = 3; x < terrain.SizeX - 3; x++)
-        {
-            if (Noise.Hash(x, z, seed + 77) > density) continue;
-            float h = terrain.GroundHeight(x, z);
-            if (h <= terrain.SeaLevel + 1.4f) continue;
-            if (h > terrain.SeaLevel + 20f) continue;
-            terrain.Props.Add(new WorldProp
+            for (int z = 1; z < h - 1; z++)
+            for (int x = 1; x < w - 1; x++)
             {
-                Kind = PropKind.Tree,
-                X = x + 0.5f,
-                Z = z + 0.5f,
-                Width = 1.1f + Noise.Hash(x, z, seed) * 0.7f,
-                Height = 3.2f + Noise.Hash(x, z, seed + 3) * 2.2f,
-                Color = new Rgb(28, (byte)(90 + Noise.Hash(x, z, seed + 4) * 40), 36)
-            });
+                int r = 0, g = 0, b = 0, n = 0;
+                for (int oz = -1; oz <= 1; oz++)
+                for (int ox = -1; ox <= 1; ox++)
+                {
+                    var c = terrain.Colors[(z + oz) * w + (x + ox)];
+                    r += c.R; g += c.G; b += c.B; n++;
+                }
+                tmp[z * w + x] = new Rgb((byte)(r / n), (byte)(g / n), (byte)(b / n));
+            }
+            for (int z = 1; z < h - 1; z++)
+            for (int x = 1; x < w - 1; x++)
+            {
+                int i = z * w + x;
+                if (terrain.Heights[i] <= terrain.SeaLevel + 0.05f)
+                    terrain.Colors[i] = new Rgb(34, 88, 138);
+                else
+                    terrain.Colors[i] = tmp[i];
+            }
         }
+    }
+
+    private static void RaiseMassifs(float[] h, int w, int d, int seed, float relief, int baseX, int baseZ, int sizeX, int sizeZ)
+    {
+        float baseMapX = baseX >= 0 ? baseX / (float)sizeX * w : -9999f;
+        float baseMapZ = baseZ >= 0 ? baseZ / (float)sizeZ * d : -9999f;
+        float keepOut = Math.Max(w, d) * 0.22f;
+        for (int n = 0; n < 5; n++)
+        {
+            float cx = 80 + Noise.Hash(n, 11, seed) * (w - 160);
+            float cz = 80 + Noise.Hash(n, 19, seed + 4) * (d - 160);
+            float bdx = cx - baseMapX;
+            float bdz = cz - baseMapZ;
+            if (bdx * bdx + bdz * bdz < keepOut * keepOut)
+            {
+                // Push the massif away from the landing pad so the opening view is a valley, not a wall.
+                float len = MathF.Max(1f, MathF.Sqrt(bdx * bdx + bdz * bdz));
+                cx = Math.Clamp(baseMapX + bdx / len * keepOut, 80, w - 80);
+                cz = Math.Clamp(baseMapZ + bdz / len * keepOut, 80, d - 80);
+            }
+            float radius = 140 + Noise.Hash(n, 23, seed) * 120;
+            float peak = relief * (0.32f + Noise.Hash(n, 29, seed) * 0.22f);
+            int x0 = Math.Max(1, (int)(cx - radius));
+            int x1 = Math.Min(w - 2, (int)(cx + radius));
+            int z0 = Math.Max(1, (int)(cz - radius));
+            int z1 = Math.Min(d - 2, (int)(cz + radius));
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                float dx = (x - cx) / radius;
+                float dz = (z - cz) / radius;
+                float t = dx * dx + dz * dz;
+                if (t >= 1f) continue;
+                float fall = 1f - t;
+                fall = fall * fall * (3f - 2f * fall);
+                h[z * w + x] += peak * fall;
+            }
+        }
+    }
+
+    private static void FlattenApron(float[] h, int mw, int mh, int baseX, int baseZ, int sizeX, int sizeZ, float radius)
+    {
+        int cx = (int)(baseX / (float)sizeX * mw);
+        int cz = (int)(baseZ / (float)sizeZ * mh);
+        int r = Math.Max(4, (int)(radius / sizeX * mw));
+        cx = Math.Clamp(cx, r + 1, mw - r - 2);
+        cz = Math.Clamp(cz, r + 1, mh - r - 2);
+        float pad = h[cz * mw + cx];
+        for (int z = cz - r; z <= cz + r; z++)
+        for (int x = cx - r; x <= cx + r; x++)
+        {
+            float dx = (x - cx) / (float)r;
+            float dz = (z - cz) / (float)r;
+            float t = dx * dx + dz * dz;
+            if (t > 1f) continue;
+            float blend = t < 0.45f ? 1f : 1f - (t - 0.45f) / 0.55f;
+            blend = blend * blend * (3f - 2f * blend);
+            int i = z * mw + x;
+            h[i] = h[i] + (pad - h[i]) * blend;
+        }
+    }
+
+    private static float SmoothStep(float a, float b, float x)
+    {
+        float t = Math.Clamp((x - a) / Math.Max(0.0001f, b - a), 0f, 1f);
+        return t * t * (3f - 2f * t);
     }
 
     private static float EdgeFalloff(int x, int z, int sx, int sz)
     {
-        float mx = Math.Min(x, sx - 1 - x) / (sx * 0.16f);
-        float mz = Math.Min(z, sz - 1 - z) / (sz * 0.16f);
+        float mx = Math.Min(x, sx - 1 - x) / (sx * 0.14f);
+        float mz = Math.Min(z, sz - 1 - z) / (sz * 0.14f);
         return Math.Clamp(Math.Min(mx, mz), 0f, 1f);
     }
 }

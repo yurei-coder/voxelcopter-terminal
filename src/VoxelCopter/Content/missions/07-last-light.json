@@ -12,15 +12,15 @@
     "biome": "coastal",
     "trees": true,
     "treeDensity": 0.03,
-    "baseX": 18,
-    "baseZ": 78,
+    "baseX": 56,
+    "baseZ": 70,
     "buildings": [
       { "x": 40, "z": 40, "w": 9, "d": 8, "h": 8, "kind": "hangar" },
       { "x": 58, "z": 28, "w": 6, "d": 6, "h": 11, "kind": "tower" }
     ]
   },
-  "playerStart": { "x": 18, "y": 0, "z": 78 },
-  "playerYaw": -0.4,
+  "playerStart": { "x": 56, "y": 0, "z": 70 },
+  "playerYaw": 2.6,
   "objectives": [
     { "type": "destroy", "target": "any", "count": 6, "label": "Clear hostiles" },
     {
